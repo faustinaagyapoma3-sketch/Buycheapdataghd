@@ -21,9 +21,9 @@ const {
   PUBLIC_BASE_URL
 } = process.env;
 
-if (!MOOLRE_USER || !MOOLRE_PUBLIC_KEY || !MOOLRE_ACCOUNT_NUMBER || !MOOLRE_WALLET_SECRET || !PUBLIC_BASE_URL) {
-  throw new Error('Set MOOLRE_USER, MOOLRE_PUBLIC_KEY, MOOLRE_ACCOUNT_NUMBER, MOOLRE_WALLET_SECRET and PUBLIC_BASE_URL.');
-}
+const moolreConfigured = Boolean(
+  MOOLRE_USER && MOOLRE_PUBLIC_KEY && MOOLRE_ACCOUNT_NUMBER && MOOLRE_WALLET_SECRET && PUBLIC_BASE_URL
+);
 
 function verifyMoolreSignature(rawBody, header) {
   const parts = Object.fromEntries(String(header || '').split(',').map(part => part.trim().split('=')));
@@ -40,6 +40,7 @@ function verifyMoolreSignature(rawBody, header) {
 // The callback must read the exact raw bytes sent by Moolre.
 app.post('/api/moolre/callback', express.raw({ type: '*/*' }), (req, res) => {
   const rawBody = req.body.toString('utf8');
+  if (!moolreConfigured) return res.sendStatus(503);
   if (!verifyMoolreSignature(rawBody, req.get('X-Moolre-Signature'))) return res.sendStatus(400);
 
   const payload = JSON.parse(rawBody);
@@ -61,6 +62,7 @@ app.use(express.json());
 app.use(express.static(__dirname));
 
 app.post('/api/moolre/create-payment', async (req, res) => {
+  if (!moolreConfigured) return res.status(503).json({ message: 'Moolre credentials are not configured yet.' });
   const { email, phone, amount, externalref, bundle } = req.body || {};
   if (!email || !phone || !amount || !externalref || !bundle) return res.status(400).json({ message: 'Missing payment details.' });
   if (orders.has(externalref)) return res.status(409).json({ message: 'Payment reference already exists.' });
